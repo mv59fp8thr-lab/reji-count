@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="レジ金カウント">
+<meta name="app-version" content="v3">
 <title>レジ金カウント</title>
 <style>
 *{box-sizing:border-box}
@@ -26,6 +27,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #138b83;outline-offse
 .row label{font-weight:750;font-size:14px}.row button{background:#e8f0f8;font-size:22px}.row button[data-step="1"]{background:#d9f2ed;color:#07564e}
 .row output{text-align:right;font-size:14px;font-weight:750;overflow-wrap:anywhere}
 input{width:100%;height:44px;border:1px solid #bccbdb;border-radius:8px;background:#f9fbfd;color:#172538;padding:0 8px;font-variant-numeric:tabular-nums}.row input{text-align:center;padding:0 2px}
+.float-card{border:1px solid #b7d8d2;background:#f6fffc}.float-line{display:flex;align-items:center;justify-content:space-between;gap:12px}.float-line label{font-weight:800;font-size:16px}.float-line input{max-width:170px;font-size:22px;font-weight:800;text-align:right;background:white}.float-value{font-size:25px;color:#08675a}.float-card .result{border-top:1px solid #cde4df;padding-top:12px;align-items:center;font-size:14px}.float-card .result output{font-size:22px;overflow-wrap:anywhere}.initial{border-top:1px solid #cde4df;margin-top:15px;padding-top:12px}.initial summary{font-weight:750;cursor:pointer;color:#08675a;min-height:32px}.initial p{margin:8px 0;font-size:14px;color:#455970}.initial-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:14px 0}.initial-grid label{display:grid;grid-template-columns:1fr minmax(55px,75px);align-items:center;gap:4px;font-size:14px;font-weight:700}.initial-grid input{text-align:right;background:white}.initial-total{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:750;margin:12px 0}.initial-total output{font-size:20px;color:#08675a;overflow-wrap:anywhere}.initial .actions{flex-wrap:wrap}.initial .actions button{font-size:14px;flex:1;min-width:120px}#initialMessage{min-height:1.3em}#floatLabel{display:block;font-size:13px;font-weight:500;color:#455970}
+@media(max-width:350px){.initial-grid{grid-template-columns:1fr}.float-line input{max-width:135px}}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.fields label{display:grid;gap:6px;font-size:14px;font-weight:700}
 .result{display:flex;justify-content:space-between;gap:8px;margin-top:12px}.result output{font-weight:800;text-align:right}.ok{color:#08675a}.over{color:#164fa4}.short{color:#a72c43}
 .actions button{padding:0 15px;background:#dde6f0}.actions .primary{background:#08766b;color:white;flex:1}
@@ -33,6 +36,7 @@ input{width:100%;height:44px;border:1px solid #bccbdb;border-radius:8px;backgrou
 .history-item{padding:12px 0;border-top:1px solid #e1e8ef}.history-item summary{cursor:pointer;font-weight:750}.history-item p{margin:8px 0;color:#455970;font-size:14px}
 @media(max-width:700px){.grid{grid-template-columns:1fr;gap:0}}
 @media(max-width:350px){header{flex-wrap:wrap}.row{grid-template-columns:minmax(54px,1fr) 34px 43px 34px minmax(65px,1fr)}}
+footer{margin:18px 0 0;padding:15px 0;border-top:1px solid #dce5ef;color:#455970;font-size:13px}.update-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.update-row button{padding:0 14px;background:#dde6f0;color:#172538;font-size:14px}.update-row button:disabled{opacity:.55;cursor:wait}#cacheMessage{margin:8px 0 0;font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -40,6 +44,18 @@ input{width:100%;height:44px;border:1px solid #bccbdb;border-radius:8px;backgrou
 <header><h1>レジ金カウント</h1><nav class="tabs" aria-label="画面"><button id="countTab" aria-pressed="true">集計</button><button id="historyTab" aria-pressed="false">履歴</button></nav></header>
 <section id="countView">
 <div class="total"><span>レジ内の現金合計</span><output id="total" aria-live="polite">0 円</output></div>
+<section class="card float-card">
+<div class="float-line"><label for="float">釣銭準備金（円）<span id="floatLabel">初期設定から自動入力・手動変更可</span></label><input id="float" inputmode="numeric" maxlength="11" placeholder="0"></div>
+<div class="result">釣銭準備金を引いた金額 <output id="net"></output></div>
+<details class="initial" id="initialSettings">
+<summary>初期枚数の設定 <span id="initialSaved"></span></summary>
+<p>開始時の紙幣・硬貨の枚数を登録できます。次回「新しく数える」を押すと、枚数と釣銭準備金に反映されます。</p>
+<div id="initialGrid" class="initial-grid"></div>
+<div class="initial-total">初期枚数の合計 <output id="initialTotal">0 円</output></div>
+<div class="actions"><button id="applyInitial">今の集計に反映</button><button id="saveInitial" class="primary">初期設定を保存</button></div>
+<p id="initialMessage" role="status"></p>
+</details>
+</section>
 <div class="grid">
 <section class="card"><h2>紙幣</h2><div id="bills"></div></section>
 <section class="card"><h2>硬貨</h2><div id="coins"></div></section>
@@ -47,16 +63,18 @@ input{width:100%;height:44px;border:1px solid #bccbdb;border-radius:8px;backgrou
 <section class="card">
 <h2>締め作業</h2>
 <div class="fields">
-<label>釣銭準備金（円）<input id="float" inputmode="numeric" maxlength="10" placeholder="0"></label>
-<label>帳簿上のレジ残高（円）<input id="expected" inputmode="numeric" maxlength="10" placeholder="任意"></label>
+<label>帳簿上のレジ残高（円）<input id="expected" inputmode="numeric" maxlength="11" placeholder="任意"></label>
 </div>
-<div class="result">釣銭準備金を引いた金額 <output id="net"></output></div>
 <div class="result">帳簿との差額 <output id="difference"></output></div>
 </section>
 <div class="actions"><button id="reset">新しく数える</button><button id="save" class="primary">履歴に保存</button></div>
 <p id="message" role="status"></p>
 </section>
 <section id="historyView" class="card" hidden><h2>集計履歴</h2><p>履歴はこのブラウザに保存されます。</p><div id="history"></div></section>
+<footer>
+<div class="update-row"><span>アプリ v3</span><button id="updateApp" type="button">キャッシュ更新</button></div>
+<p id="cacheMessage" role="status"></p>
+</footer>
 </main>
 <script>
 'use strict';
@@ -78,6 +96,37 @@ function load() {
   catch { return {}; }
 }
 const stored = load();
+const initialInputs = new Map();
+const initialMessage = byId('initialMessage');
+const initialCounts = counts => Object.fromEntries(denominations.map(d => [d, normalize(String(counts?.[d] ?? ''), 6)]));
+let initial = stored.initial && typeof stored.initial === 'object' ? initialCounts(stored.initial) : null;
+const initialSum = counts => denominations.reduce((sum, d) => sum + d * Number(counts?.[d] || 0), 0);
+for (const denomination of denominations) {
+  const label = document.createElement('label');
+  label.textContent = yen(denomination);
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.inputMode = 'numeric';
+  input.maxLength = 6;
+  input.placeholder = '0';
+  input.value = initial?.[denomination] ?? '';
+  input.addEventListener('input', () => {
+    input.value = normalize(input.value, 6);
+    renderInitial();
+    initialMessage.textContent = '変更内容はまだ保存されていません。';
+  });
+  input.addEventListener('focus', () => input.select());
+  initialInputs.set(denomination, input);
+  label.append(input);
+  byId('initialGrid').append(label);
+}
+function initialSnapshot() {
+  return Object.fromEntries([...initialInputs].map(([d, input]) => [d, input.value]));
+}
+function renderInitial() {
+  byId('initialTotal').textContent = yen(initialSum(initialSnapshot()));
+  byId('initialSaved').textContent = initial ? '（登録済）' : '（未登録）';
+}
 let history = Array.isArray(stored.history) ? stored.history : [];
 for (const [index, denomination] of denominations.entries()) {
   const row = document.createElement('div');
@@ -88,7 +137,7 @@ for (const [index, denomination] of denominations.entries()) {
     '<button data-step="1" aria-label="' + denomination + '円を1枚増やす">＋</button>' +
     '<output id="sub-' + denomination + '"></output>';
   const input = row.querySelector('input');
-  input.value = normalize(String(stored.draft?.counts?.[denomination] ?? ''), 6);
+  input.value = normalize(String(stored.draft?.counts?.[denomination] ?? initial?.[denomination] ?? ''), 6);
   inputs.set(denomination, input);
   row.addEventListener('click', event => {
     const step = event.target.dataset.step;
@@ -98,8 +147,8 @@ for (const [index, denomination] of denominations.entries()) {
   });
   byId(index < 4 ? 'bills' : 'coins').append(row);
 }
-fields[0].value = normalize(String(stored.draft?.float ?? ''), 10);
-fields[1].value = normalize(String(stored.draft?.expected ?? ''), 10);
+fields[0].value = normalize(String(stored.draft?.float ?? (initial ? initialSum(initial) : '')), 11);
+fields[1].value = normalize(String(stored.draft?.expected ?? ''), 11);
 for (const input of [...inputs.values(), ...fields]) {
   input.addEventListener('input', () => {
     input.value = normalize(input.value, input.maxLength);
@@ -137,7 +186,7 @@ function render(draft) {
 }
 function persist(draft, entries) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ draft, history: entries }));
+    localStorage.setItem(storageKey, JSON.stringify({ draft, history: entries, initial }));
     return true;
   } catch {
     status.textContent = '端末に保存できませんでした。ブラウザの保存設定や空き容量を確認してください。';
@@ -150,11 +199,40 @@ function update() {
   status.textContent = '';
   persist(draft, history);
 }
+function applySavedInitial() {
+  for (const [d, input] of inputs) input.value = initial?.[d] ?? '';
+  if (initial) fields[0].value = String(initialSum(initial));
+  fields[1].value = '';
+}
+byId('saveInitial').addEventListener('click', () => {
+  const previous = initial;
+  initial = initialSnapshot();
+  if (!persist(snapshot(), history)) {
+    initial = previous;
+    initialMessage.textContent = '保存できませんでした。';
+    return;
+  }
+  renderInitial();
+  initialMessage.textContent = '初期設定を保存しました。次回の新規集計から反映されます。';
+});
+byId('applyInitial').addEventListener('click', () => {
+  if (!initial) {
+    initialMessage.textContent = '先に初期設定を保存してください。';
+    return;
+  }
+  if (JSON.stringify(initialSnapshot()) !== JSON.stringify(initial)) {
+    initialMessage.textContent = '変更内容を保存してから反映してください。';
+    return;
+  }
+  if (!confirm('現在の枚数・釣銭準備金を初期設定に戻し、帳簿上の残高をクリアしますか？')) return;
+  applySavedInitial();
+  update();
+  initialMessage.textContent = status.textContent || '初期枚数と釣銭準備金を反映しました。';
+});
 byId('reset').addEventListener('click', () => {
   if ([...inputs.values(), fields[1]].some(input => input.value !== '') &&
-      !confirm('金種の枚数と帳簿上のレジ残高をクリアしますか？')) return;
-  for (const input of inputs.values()) input.value = '';
-  fields[1].value = '';
+      !confirm(initial ? '現在の集計を初期枚数に戻して、新しく数えますか？' : '金種の枚数と帳簿上のレジ残高をクリアしますか？')) return;
+  applySavedInitial();
   update();
   if (!status.textContent) status.textContent = '新しい集計を開始しました。';
 });
@@ -213,14 +291,70 @@ function showHistory(show) {
 byId('countTab').addEventListener('click', () => showHistory(false));
 byId('historyTab').addEventListener('click', () => showHistory(true));
 render(snapshot());
+renderInitial();
 </script>
 <script>
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js', {updateViaCache: 'none'})
-      .catch(error => console.warn('Offline setup failed:', error));
+const cacheUpdateButton = document.getElementById('updateApp');
+const cacheUpdateMessage = document.getElementById('cacheMessage');
+const swSupported = 'serviceWorker' in navigator && location.protocol === 'https:';
+let workerRegistration = null;
+async function ensureWorker() {
+  if (!swSupported) return null;
+  if (!workerRegistration) {
+    workerRegistration = navigator.serviceWorker.register('./service-worker.js', {updateViaCache: 'none'})
+      .catch(error => {
+        console.warn('Offline setup failed:', error);
+        workerRegistration = null;
+        return null;
+      });
+  }
+  return workerRegistration;
+}
+if (swSupported) {
+  window.addEventListener('load', async () => {
+    const registration = await ensureWorker();
+    if (registration) registration.update().catch(() => {});
   });
 }
+cacheUpdateButton.addEventListener('click', async () => {
+  if (JSON.stringify(initialSnapshot()) !== JSON.stringify(initial ?? initialCounts({})) &&
+      !confirm('未保存の初期枚数設定があります。保存せずに更新してもよろしいですか？')) return;
+  cacheUpdateButton.disabled = true;
+  cacheUpdateMessage.textContent = '最新版を確認しています…';
+  try {
+    // A unique query bypasses both HTTP cache and older app asset caches.
+    const target = new URL('./index.html', location.href);
+    target.searchParams.set('refresh', Date.now().toString());
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let response;
+    try {
+      response = await fetch(target, {cache: 'no-store', signal: controller.signal});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const html = await response.text();
+      if (!html.includes('レジ金カウント') || !html.includes('id="countView"')) throw new Error('Invalid app response');
+    } finally {
+      clearTimeout(timeout);
+    }
+    // Keep the existing offline cache until the replacement worker is ready.
+    // Activation removes only previous versions of this app's own cache.
+    const registration = await Promise.race([
+      ensureWorker(),
+      new Promise(resolve => setTimeout(() => resolve(null), 2500))
+    ]);
+    if (registration) {
+      await Promise.race([
+        registration.update().catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 2500))
+      ]);
+    }
+    cacheUpdateMessage.textContent = '最新版を読み込んでいます…';
+    location.replace(target.href);
+  } catch (error) {
+    cacheUpdateMessage.textContent = '更新できませんでした。通信環境を確認して再度お試しください。集計データはそのままです。';
+    cacheUpdateButton.disabled = false;
+  }
+});
 </script>
 </body>
 </html>
