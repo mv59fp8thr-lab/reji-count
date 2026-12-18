@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="レジ金カウント">
-<meta name="app-version" content="v3">
+<meta name="app-version" content="v4">
 <title>レジ金カウント</title>
 <style>
 *{box-sizing:border-box}
@@ -37,13 +37,30 @@ input{width:100%;height:44px;border:1px solid #bccbdb;border-radius:8px;backgrou
 @media(max-width:700px){.grid{grid-template-columns:1fr;gap:0}}
 @media(max-width:350px){header{flex-wrap:wrap}.row{grid-template-columns:minmax(54px,1fr) 34px 43px 34px minmax(65px,1fr)}}
 footer{margin:18px 0 0;padding:15px 0;border-top:1px solid #dce5ef;color:#455970;font-size:13px}.update-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.update-row button{padding:0 14px;background:#dde6f0;color:#172538;font-size:14px}.update-row button:disabled{opacity:.55;cursor:wait}#cacheMessage{margin:8px 0 0;font-size:14px;line-height:1.5}
+/* Initial balance comparisons */
+.total-comparison{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border-top:1px solid #ffffff38;padding-top:12px;margin-top:12px}
+.total-comparison>div+div{border-left:1px solid #ffffff38;padding-left:12px}
+.total .total-comparison output{font-size:clamp(18px,4.6vw,25px);letter-spacing:-.02em;line-height:1.4}
+.total .total-comparison output.positive{color:#9cf3d6}.total .total-comparison output.negative{color:#ffb9c1}.total .total-comparison output.neutral{color:#fff}
+.total .total-comparison output.unset{color:#c2d4e8;font-weight:600;font-size:16px}
+.row{padding:8px 0;row-gap:5px}
+.row-comparison{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;background:#f1f5f9;border-radius:7px;color:#455970;font-size:14px;font-variant-numeric:tabular-nums}
+.row-comparison span{font-weight:650;overflow-wrap:anywhere}
+.row-comparison output{font-size:14px;text-align:right}
+.row-comparison output.positive{color:#076b59}.row-comparison output.negative{color:#b12e43}.row-comparison output.neutral{color:#455970}
+.row-comparison output.unset{color:#657487;font-weight:500}
 </style>
 </head>
 <body>
 <main>
 <header><h1>レジ金カウント</h1><nav class="tabs" aria-label="画面"><button id="countTab" aria-pressed="true">集計</button><button id="historyTab" aria-pressed="false">履歴</button></nav></header>
 <section id="countView">
-<div class="total"><span>レジ内の現金合計</span><output id="total" aria-live="polite">0 円</output></div>
+<div class="total"><span>レジ内の現金合計</span><output id="total" aria-live="polite">0 円</output>
+<div class="total-comparison">
+<div><span>初期設定の合計</span><output id="baselineTotal">未設定</output></div>
+<div><span>初期設定からの増減額</span><output id="baselineDelta" aria-live="polite">未設定</output></div>
+</div>
+</div>
 <section class="card float-card">
 <div class="float-line"><label for="float">釣銭準備金（円）<span id="floatLabel">初期設定から自動入力・手動変更可</span></label><input id="float" inputmode="numeric" maxlength="11" placeholder="0"></div>
 <div class="result">釣銭準備金を引いた金額 <output id="net"></output></div>
@@ -72,7 +89,7 @@ footer{margin:18px 0 0;padding:15px 0;border-top:1px solid #dce5ef;color:#455970
 </section>
 <section id="historyView" class="card" hidden><h2>集計履歴</h2><p>履歴はこのブラウザに保存されます。</p><div id="history"></div></section>
 <footer>
-<div class="update-row"><span>アプリ v3</span><button id="updateApp" type="button">キャッシュ更新</button></div>
+<div class="update-row"><span>アプリ v4</span><button id="updateApp" type="button">キャッシュ更新</button></div>
 <p id="cacheMessage" role="status"></p>
 </footer>
 </main>
@@ -135,7 +152,9 @@ for (const [index, denomination] of denominations.entries()) {
     '<button data-step="-1" aria-label="' + denomination + '円を1枚減らす">−</button>' +
     '<input id="qty-' + denomination + '" inputmode="numeric" maxlength="6" placeholder="0">' +
     '<button data-step="1" aria-label="' + denomination + '円を1枚増やす">＋</button>' +
-    '<output id="sub-' + denomination + '"></output>';
+    '<output id="sub-' + denomination + '"></output>' +
+    '<div class="row-comparison"><span id="baseline-' + denomination + '">初期 未設定</span>' +
+    '<output id="delta-' + denomination + '" aria-label="' + denomination + '円の初期枚数からの増減">増減 —</output></div>';
   const input = row.querySelector('input');
   input.value = normalize(String(stored.draft?.counts?.[denomination] ?? initial?.[denomination] ?? ''), 6);
   inputs.set(denomination, input);
@@ -173,12 +192,37 @@ function differenceLabel(difference) {
   if (difference === 0) return '一致（0 円）';
   return difference > 0 ? '過剰 ＋' + yen(difference) : '不足 −' + yen(-difference);
 }
+function signed(value, unit) {
+  if (value === 0) return '±0 ' + unit;
+  return (value > 0 ? '＋' : '−') + Math.abs(value).toLocaleString('ja-JP') + ' ' + unit;
+}
+function deltaClass(value) {
+  return value === null ? 'unset' : value > 0 ? 'positive' : value < 0 ? 'negative' : 'neutral';
+}
+function renderComparison(draft, total) {
+  const baseline = initial ? initialSum(initial) : null;
+  byId('baselineTotal').textContent = baseline === null ? '未設定' : yen(baseline);
+  byId('baselineTotal').className = baseline === null ? 'unset' : 'neutral';
+  const delta = baseline === null ? null : total - baseline;
+  const result = byId('baselineDelta');
+  result.textContent = delta === null ? '未設定' : signed(delta, '円');
+  result.className = deltaClass(delta);
+  for (const d of denominations) {
+    const start = initial ? Number(initial[d] || 0) : null;
+    const countDelta = start === null ? null : Number(draft.counts[d] || 0) - start;
+    byId('baseline-' + d).textContent = start === null ? '初期 未設定' : '初期 ' + start.toLocaleString('ja-JP') + ' 枚';
+    const output = byId('delta-' + d);
+    output.textContent = countDelta === null ? '増減 —' : '増減 ' + signed(countDelta, '枚');
+    output.className = deltaClass(countDelta);
+  }
+}
 function render(draft) {
   const result = calculate(draft);
   for (const denomination of denominations) {
     byId('sub-' + denomination).textContent = yen(denomination * Number(draft.counts[denomination]));
   }
   byId('total').textContent = yen(result.total);
+  renderComparison(draft, result.total);
   byId('net').textContent = yen(result.net);
   const display = byId('difference');
   display.textContent = differenceLabel(result.difference);
@@ -213,7 +257,8 @@ byId('saveInitial').addEventListener('click', () => {
     return;
   }
   renderInitial();
-  initialMessage.textContent = '初期設定を保存しました。次回の新規集計から反映されます。';
+  render(snapshot());
+  initialMessage.textContent = '初期設定を保存しました。増減の比較に反映しました。次回の新規集計から初期枚数で開始します。';
 });
 byId('applyInitial').addEventListener('click', () => {
   if (!initial) {
@@ -243,11 +288,12 @@ byId('save').addEventListener('click', () => {
     return;
   }
   if (JSON.stringify(draft) === JSON.stringify(history[0]?.draft) &&
+      JSON.stringify(initial) === JSON.stringify(history[0]?.baseline ?? null) &&
       Date.now() - history[0].time < 10000) {
     status.textContent = 'この集計は保存済みです。';
     return;
   }
-  const entries = [{ time: Date.now(), draft }, ...history];
+  const entries = [{ time: Date.now(), draft, baseline: initial ? {...initial} : null }, ...history];
   if (persist(draft, entries)) {
     history = entries;
     status.textContent = '集計を履歴に保存しました。';
@@ -257,7 +303,7 @@ function renderHistory() {
   const container = byId('history');
   container.replaceChildren();
   if (history.length === 0) container.textContent = '保存した集計はまだありません。';
-  for (const { time, draft } of history) {
+  for (const { time, draft, baseline } of history) {
     const result = calculate(draft);
     const entry = document.createElement('details');
     entry.className = 'history-item';
@@ -272,6 +318,15 @@ function renderHistory() {
       denominations.filter(value => Number(draft.counts[value]) > 0)
         .map(value => yen(value) + ' × ' + Number(draft.counts[value]) + '枚').join(' ／ ') || '現金 0 円'
     ];
+    if (baseline) {
+      const initialTotal = initialSum(baseline);
+      lines.push('保存時の初期合計 ' + yen(initialTotal));
+      lines.push('初期設定からの増減額 ' + signed(result.total - initialTotal, '円'));
+      lines.push('金種別の増減：' + denominations.map(d => yen(d) + ' ' +
+        signed(Number(draft.counts[d] || 0) - Number(baseline[d] || 0), '枚')).join(' ／ '));
+    } else {
+      lines.push('初期設定との比較：記録なし');
+    }
     for (const line of lines) {
       const paragraph = document.createElement('p');
       paragraph.textContent = line;

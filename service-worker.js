@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'reji-count:' + self.registration.scope + ':';
-const CACHE_NAME = CACHE_PREFIX + 'v20261219-3';
+const CACHE_NAME = CACHE_PREFIX + 'v20261219-4';
 const CORE = ['./', './index.html', './manifest.json'];
 const OPTIONAL = ['./icon-180.png', './icon-192.png', './icon-512.png'];
 const ASSETS = [...CORE, ...OPTIONAL];
