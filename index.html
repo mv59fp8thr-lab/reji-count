@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="レジ金カウント">
-<meta name="app-version" content="v4">
+<meta name="app-version" content="v5">
 <title>レジ金カウント</title>
 <style>
 *{box-sizing:border-box}
@@ -49,6 +49,14 @@ footer{margin:18px 0 0;padding:15px 0;border-top:1px solid #dce5ef;color:#455970
 .row-comparison output{font-size:14px;text-align:right}
 .row-comparison output.positive{color:#076b59}.row-comparison output.negative{color:#b12e43}.row-comparison output.neutral{color:#455970}
 .row-comparison output.unset{color:#657487;font-weight:500}
+/* Keep the reference quantities on a dedicated settings screen. */
+.settings-link{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;background:#e2f1ee;color:#08675a;padding:8px 12px;margin-top:14px;text-align:left}
+.settings-link small{font-size:13px;font-weight:600}
+#settingsView .settings-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+#settingsView .settings-heading h2{margin:0;font-size:19px}
+#settingsView .settings-heading button{background:#dde6f0;padding:0 12px;font-size:14px}
+#settingsView p{font-size:14px;color:#455970;line-height:1.6}
+.row-comparison{justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -64,15 +72,9 @@ footer{margin:18px 0 0;padding:15px 0;border-top:1px solid #dce5ef;color:#455970
 <section class="card float-card">
 <div class="float-line"><label for="float">釣銭準備金（円）<span id="floatLabel">初期設定から自動入力・手動変更可</span></label><input id="float" inputmode="numeric" maxlength="11" placeholder="0"></div>
 <div class="result">釣銭準備金を引いた金額 <output id="net"></output></div>
-<details class="initial" id="initialSettings">
-<summary>初期枚数の設定 <span id="initialSaved"></span></summary>
-<p>開始時の紙幣・硬貨の枚数を登録できます。次回「新しく数える」を押すと、枚数と釣銭準備金に反映されます。</p>
-<div id="initialGrid" class="initial-grid"></div>
-<div class="initial-total">初期枚数の合計 <output id="initialTotal">0 円</output></div>
-<div class="actions"><button id="applyInitial">今の集計に反映</button><button id="saveInitial" class="primary">初期設定を保存</button></div>
-<p id="initialMessage" role="status"></p>
-</details>
+<button class="settings-link" id="settingsButton" type="button"><span>初期枚数の設定</span><small id="initialSaved"></small></button>
 </section>
+<p style="font-size:14px;color:#455970;margin:0 2px 9px">現在の枚数を入力してください（未入力は合計上0枚）。</p>
 <div class="grid">
 <section class="card"><h2>紙幣</h2><div id="bills"></div></section>
 <section class="card"><h2>硬貨</h2><div id="coins"></div></section>
@@ -87,9 +89,17 @@ footer{margin:18px 0 0;padding:15px 0;border-top:1px solid #dce5ef;color:#455970
 <div class="actions"><button id="reset">新しく数える</button><button id="save" class="primary">履歴に保存</button></div>
 <p id="message" role="status"></p>
 </section>
+<section id="settingsView" class="card" hidden>
+<div class="settings-heading"><h2>初期枚数の設定</h2><button id="settingsBack" type="button">集計に戻る</button></div>
+<p>初期枚数は増減の計算に使用します。集計画面には表示せず、釣銭準備金は次回の新規集計に自動入力します。</p>
+<div id="initialGrid" class="initial-grid"></div>
+<div class="initial-total">初期枚数の合計 <output id="initialTotal">0 円</output></div>
+<div class="actions"><button id="applyInitial">釣銭準備金に反映</button><button id="saveInitial" class="primary">初期設定を保存</button></div>
+<p id="initialMessage" role="status"></p>
+</section>
 <section id="historyView" class="card" hidden><h2>集計履歴</h2><p>履歴はこのブラウザに保存されます。</p><div id="history"></div></section>
 <footer>
-<div class="update-row"><span>アプリ v4</span><button id="updateApp" type="button">キャッシュ更新</button></div>
+<div class="update-row"><span>アプリ v5</span><button id="updateApp" type="button">キャッシュ更新</button></div>
 <p id="cacheMessage" role="status"></p>
 </footer>
 </main>
@@ -153,10 +163,10 @@ for (const [index, denomination] of denominations.entries()) {
     '<input id="qty-' + denomination + '" inputmode="numeric" maxlength="6" placeholder="0">' +
     '<button data-step="1" aria-label="' + denomination + '円を1枚増やす">＋</button>' +
     '<output id="sub-' + denomination + '"></output>' +
-    '<div class="row-comparison"><span id="baseline-' + denomination + '">初期 未設定</span>' +
+    '<div class="row-comparison">' +
     '<output id="delta-' + denomination + '" aria-label="' + denomination + '円の初期枚数からの増減">増減 —</output></div>';
   const input = row.querySelector('input');
-  input.value = normalize(String(stored.draft?.counts?.[denomination] ?? initial?.[denomination] ?? ''), 6);
+  input.value = normalize(String(stored.draft?.counts?.[denomination] ?? ''), 6);
   inputs.set(denomination, input);
   row.addEventListener('click', event => {
     const step = event.target.dataset.step;
@@ -203,14 +213,14 @@ function renderComparison(draft, total) {
   const baseline = initial ? initialSum(initial) : null;
   byId('baselineTotal').textContent = baseline === null ? '未設定' : yen(baseline);
   byId('baselineTotal').className = baseline === null ? 'unset' : 'neutral';
-  const delta = baseline === null ? null : total - baseline;
+  const anyEntered = denominations.some(d => draft.counts[d] !== '');
+  const delta = baseline === null || !anyEntered ? null : total - baseline;
   const result = byId('baselineDelta');
-  result.textContent = delta === null ? '未設定' : signed(delta, '円');
+  result.textContent = delta === null ? (baseline === null ? '未設定' : '未入力') : signed(delta, '円');
   result.className = deltaClass(delta);
   for (const d of denominations) {
     const start = initial ? Number(initial[d] || 0) : null;
-    const countDelta = start === null ? null : Number(draft.counts[d] || 0) - start;
-    byId('baseline-' + d).textContent = start === null ? '初期 未設定' : '初期 ' + start.toLocaleString('ja-JP') + ' 枚';
+    const countDelta = start === null || draft.counts[d] === '' ? null : Number(draft.counts[d] || 0) - start;
     const output = byId('delta-' + d);
     output.textContent = countDelta === null ? '増減 —' : '増減 ' + signed(countDelta, '枚');
     output.className = deltaClass(countDelta);
@@ -243,8 +253,8 @@ function update() {
   status.textContent = '';
   persist(draft, history);
 }
-function applySavedInitial() {
-  for (const [d, input] of inputs) input.value = initial?.[d] ?? '';
+function startNewCount() {
+  for (const input of inputs.values()) input.value = '';
   if (initial) fields[0].value = String(initialSum(initial));
   fields[1].value = '';
 }
@@ -258,7 +268,7 @@ byId('saveInitial').addEventListener('click', () => {
   }
   renderInitial();
   render(snapshot());
-  initialMessage.textContent = '初期設定を保存しました。増減の比較に反映しました。次回の新規集計から初期枚数で開始します。';
+  initialMessage.textContent = '初期設定を保存しました。増減の比較に反映しました。次回の新規集計では釣銭準備金に自動反映します。';
 });
 byId('applyInitial').addEventListener('click', () => {
   if (!initial) {
@@ -269,15 +279,14 @@ byId('applyInitial').addEventListener('click', () => {
     initialMessage.textContent = '変更内容を保存してから反映してください。';
     return;
   }
-  if (!confirm('現在の枚数・釣銭準備金を初期設定に戻し、帳簿上の残高をクリアしますか？')) return;
-  applySavedInitial();
+  fields[0].value = String(initialSum(initial));
   update();
-  initialMessage.textContent = status.textContent || '初期枚数と釣銭準備金を反映しました。';
+  initialMessage.textContent = status.textContent || '釣銭準備金に反映しました。現在の枚数は変更していません。';
 });
 byId('reset').addEventListener('click', () => {
   if ([...inputs.values(), fields[1]].some(input => input.value !== '') &&
-      !confirm(initial ? '現在の集計を初期枚数に戻して、新しく数えますか？' : '金種の枚数と帳簿上のレジ残高をクリアしますか？')) return;
-  applySavedInitial();
+      !confirm('現在の枚数と帳簿上のレジ残高をクリアして、新しく数えますか？')) return;
+  startNewCount();
   update();
   if (!status.textContent) status.textContent = '新しい集計を開始しました。';
 });
@@ -335,16 +344,19 @@ function renderHistory() {
     container.append(entry);
   }
 }
-function showHistory(show) {
-  byId('countView').hidden = show;
-  byId('historyView').hidden = !show;
-  byId('countTab').setAttribute('aria-pressed', String(!show));
-  byId('historyTab').setAttribute('aria-pressed', String(show));
-  if (show) renderHistory();
+function showView(view) {
+  byId('countView').hidden = view !== 'count';
+  byId('historyView').hidden = view !== 'history';
+  byId('settingsView').hidden = view !== 'settings';
+  byId('countTab').setAttribute('aria-pressed', String(view === 'count'));
+  byId('historyTab').setAttribute('aria-pressed', String(view === 'history'));
+  if (view === 'history') renderHistory();
   window.scrollTo(0, 0);
 }
-byId('countTab').addEventListener('click', () => showHistory(false));
-byId('historyTab').addEventListener('click', () => showHistory(true));
+byId('countTab').addEventListener('click', () => showView('count'));
+byId('historyTab').addEventListener('click', () => showView('history'));
+byId('settingsButton').addEventListener('click', () => showView('settings'));
+byId('settingsBack').addEventListener('click', () => showView('count'));
 render(snapshot());
 renderInitial();
 </script>
